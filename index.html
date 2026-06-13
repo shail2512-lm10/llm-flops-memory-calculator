@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LLM FLOPs and Memory Calculator</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="topbar" aria-labelledby="page-title">
+        <div>
+          <p class="eyebrow">Architecture sizing workbench</p>
+          <h1 id="page-title">LLM FLOPs and memory calculator</h1>
+        </div>
+        <div class="top-actions">
+          <button id="load-llama" type="button">Llama-style dense</button>
+          <button id="load-moe" type="button">MoE flagship</button>
+          <button id="load-small" type="button">Small decoder</button>
+          <button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button>
+        </div>
+      </section>
+
+      <section class="layout">
+        <form id="calculator" class="panel controls">
+          <div class="section-head">
+            <h2>Model Shape</h2>
+            <output id="param-pill" class="pill">0 params</output>
+          </div>
+          <div class="grid two">
+            <label>Layers <input name="layers" type="number" min="1" step="1" value="32" /></label>
+            <label>Hidden size <input name="dModel" type="number" min="1" step="64" value="4096" /></label>
+            <label>Vocabulary <input name="vocabSize" type="number" min="1" step="1024" value="128000" /></label>
+            <label>Context length <input name="seqLen" type="number" min="1" step="128" value="8192" /></label>
+            <label>Training microbatch <input name="batchSize" type="number" min="1" step="1" value="1" /></label>
+            <label>Training tokens <input name="trainTokens" type="number" min="1" step="1000000" value="15000000000000" /></label>
+            <label>Serving batch <input name="servingBatchSize" type="number" min="1" step="1" value="1" /></label>
+          </div>
+
+          <div class="section-head">
+            <h2>Sequence Mixer</h2>
+            <span id="kv-ratio" class="subtle">KV ratio 1:1</span>
+          </div>
+          <div class="grid two">
+            <label>Primary mixer
+              <select name="sequenceMixer">
+                <option value="full" selected>Full softmax attention</option>
+                <option value="sliding">Sliding window attention</option>
+                <option value="nsa">DeepSeek NSA sparse</option>
+                <option value="gated_attention">Gated softmax attention</option>
+                <option value="linear">Linear attention</option>
+                <option value="gated_linear">Gated linear attention</option>
+                <option value="gated_delta">Gated DeltaNet</option>
+                <option value="mamba2">Mamba2 / Nemotron-H SSM</option>
+              </select>
+            </label>
+            <label>Secondary mixer
+              <select name="secondaryMixer">
+                <option value="full">Full softmax attention</option>
+                <option value="sliding" selected>Sliding window attention</option>
+                <option value="nsa">DeepSeek NSA sparse</option>
+                <option value="gated_attention">Gated softmax attention</option>
+                <option value="linear">Linear attention</option>
+                <option value="gated_linear">Gated linear attention</option>
+                <option value="gated_delta">Gated DeltaNet</option>
+                <option value="mamba2">Mamba2 / Nemotron-H SSM</option>
+              </select>
+            </label>
+            <label>Primary layer ratio % <input name="primaryLayerRatio" type="number" min="0" max="100" step="1" value="100" /></label>
+            <label>KV style
+              <select name="attentionType">
+                <option value="mha">MHA</option>
+                <option value="gqa" selected>GQA</option>
+                <option value="mqa">MQA</option>
+                <option value="mla">MLA</option>
+              </select>
+            </label>
+            <label>Query heads <input name="numHeads" type="number" min="1" step="1" value="32" /></label>
+            <label>KV heads <input name="numKvHeads" type="number" min="1" step="1" value="8" /></label>
+            <label>Head dim <input name="headDim" type="number" min="1" step="8" value="128" /></label>
+            <label>MLA latent dim <input name="mlaLatentDim" type="number" min="1" step="64" value="512" /></label>
+            <label>Attention window <input name="attentionWindow" type="number" min="1" step="128" value="8192" /></label>
+            <label>NSA selected blocks <input name="nsaSelectedBlocks" type="number" min="1" step="1" value="16" /></label>
+            <label>NSA block size <input name="nsaBlockSize" type="number" min="16" step="16" value="64" /></label>
+            <label>NSA compressed tokens <input name="nsaCompressedTokens" type="number" min="0" step="16" value="256" /></label>
+            <label>Linear/SSM state dim <input name="stateDim" type="number" min="1" step="16" value="128" /></label>
+            <label>Mamba expansion <input name="mambaExpansion" type="number" min="1" step="0.25" value="2" /></label>
+            <label>SSM conv kernel <input name="convKernel" type="number" min="1" step="1" value="4" /></label>
+          </div>
+          <div class="toggles">
+            <label><input name="rope" type="checkbox" checked /> RoPE</label>
+            <label><input name="qkNorm" type="checkbox" /> QK norm</label>
+            <label><input name="bias" type="checkbox" /> Linear bias</label>
+          </div>
+
+          <div class="section-head">
+            <h2>MLP and Norm</h2>
+            <span id="active-param-note" class="subtle">dense active path</span>
+          </div>
+          <div class="grid two">
+            <label>Normalization
+              <select name="normType">
+                <option value="rms" selected>RMSNorm</option>
+                <option value="layer">LayerNorm</option>
+              </select>
+            </label>
+            <label>MLP type
+              <select name="mlpType">
+                <option value="swiglu" selected>SwiGLU / gated</option>
+                <option value="gelu">Dense GELU</option>
+                <option value="moe">MoE gated</option>
+              </select>
+            </label>
+            <label>FFN multiplier <input name="ffnMultiplier" type="number" min="0.25" step="0.01" value="2.67" /></label>
+            <label>Experts <input name="numExperts" type="number" min="1" step="1" value="8" /></label>
+            <label>Active experts <input name="activeExperts" type="number" min="1" step="1" value="2" /></label>
+            <label>Expert FFN multiplier <input name="expertMultiplier" type="number" min="0.25" step="0.01" value="1.00" /></label>
+          </div>
+          <div class="toggles">
+            <label><input name="tieEmbeddings" type="checkbox" checked /> Tied embeddings</label>
+            <label><input name="includeLogits" type="checkbox" checked /> Logits projection</label>
+            <label><input name="checkpointing" type="checkbox" checked /> Activation checkpointing</label>
+          </div>
+
+          <div class="section-head">
+            <h2>Parallelism and Peak Memory</h2>
+            <span id="parallel-note" class="subtle">single replica</span>
+          </div>
+          <div class="grid two">
+            <label>Data parallel <input name="dpSize" type="number" min="1" step="1" value="128" /></label>
+            <label>Tensor parallel <input name="tpSize" type="number" min="1" step="1" value="8" /></label>
+            <label>Pipeline parallel <input name="ppSize" type="number" min="1" step="1" value="1" /></label>
+            <label>Context parallel <input name="cpSize" type="number" min="1" step="1" value="1" /></label>
+            <label>Expert parallel <input name="epSize" type="number" min="1" step="1" value="1" /></label>
+            <label>Grad accumulation <input name="gradAccumSteps" type="number" min="1" step="1" value="8" /></label>
+            <label>ZeRO / FSDP
+              <select name="zeroStage">
+                <option value="ddp">DDP replicated</option>
+                <option value="zero1">ZeRO-1 optimizer sharding</option>
+                <option value="zero2">ZeRO-2 grad+optimizer sharding</option>
+                <option value="zero3">ZeRO-3 param+grad+optimizer</option>
+                <option value="fsdp" selected>FSDP full shard</option>
+              </select>
+            </label>
+            <label>Recompute policy
+              <select name="recomputeMode">
+                <option value="none">None</option>
+                <option value="selective" selected>Selective checkpointing</option>
+                <option value="full">Full layer recompute</option>
+                <option value="aggressive">Aggressive recompute</option>
+              </select>
+            </label>
+            <label>Persistent params % <input name="paramPersistencePct" type="number" min="0" max="100" step="1" value="8" /></label>
+            <label>Grad bucket GB <input name="gradBucketGb" type="number" min="0" step="0.25" value="2" /></label>
+            <label>All-gather bucket GB <input name="allGatherBucketGb" type="number" min="0" step="0.25" value="2" /></label>
+            <label>Workspace GB <input name="workspaceGb" type="number" min="0" step="0.5" value="6" /></label>
+            <label>CUDA/PyTorch reserve % <input name="cudaReservePct" type="number" min="0" max="100" step="1" value="8" /></label>
+            <label>Fragmentation % <input name="fragmentationPct" type="number" min="0" max="100" step="1" value="5" /></label>
+          </div>
+          <div class="toggles">
+            <label><input name="activationPartitioning" type="checkbox" checked /> Activation partitioning</label>
+            <label><input name="sequenceParallel" type="checkbox" checked /> Sequence parallel</label>
+            <label><input name="flashAttention" type="checkbox" checked /> Flash attention</label>
+            <label><input name="offloadOptimizer" type="checkbox" /> Optimizer offload</label>
+            <label><input name="offloadParams" type="checkbox" /> Param offload</label>
+          </div>
+          <div id="parallel-warning" class="notice" role="status"></div>
+          <div class="inline-actions">
+            <button id="sync-gpus" type="button">Sync GPUs</button>
+            <button id="fit-dp" type="button">Fit DP</button>
+          </div>
+
+          <div class="section-head">
+            <h2>Precision and Hardware</h2>
+            <span id="hardware-note" class="subtle">H100 bf16</span>
+          </div>
+          <div class="grid two">
+            <label>Training weights
+              <select name="weightFormat">
+                <option value="bf16" selected>FP16/BF16</option>
+                <option value="fp8">FP8 mixed precision</option>
+                <option value="mxfp8">MXFP8 mixed precision</option>
+                <option value="nvfp4">NVFP4 mixed precision</option>
+                <option value="fp32">FP32</option>
+              </select>
+            </label>
+            <label>Serving weights
+              <select name="servingWeightFormat">
+                <option value="bf16" selected>FP16/BF16</option>
+                <option value="fp8">FP8</option>
+                <option value="int8">INT8</option>
+                <option value="q4">Q4 / INT4</option>
+                <option value="nvfp4">NVFP4</option>
+              </select>
+            </label>
+            <label>KV cache
+              <select name="kvBytes">
+                <option value="1">INT8</option>
+                <option value="2" selected>FP16/BF16</option>
+                <option value="4">FP32</option>
+              </select>
+            </label>
+            <label>Optimizer
+              <select name="optimizer">
+                <option value="adamw" selected>AdamW mixed precision</option>
+                <option value="sgd">SGD / lightweight</option>
+                <option value="none">None / inference</option>
+              </select>
+            </label>
+            <p id="precision-note" class="form-note">MXFP8 and NVFP4 require a Blackwell GPU such as B200.</p>
+            <label>GPU
+              <select name="gpu">
+                <option value="h100" selected>H100 SXM</option>
+                <option value="h200">H200 SXM</option>
+                <option value="b200">B200 SXM</option>
+                <option value="a100">A100 80GB</option>
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            <label>GPU count <input name="gpuCount" type="number" min="1" step="1" value="1024" /></label>
+            <label>MFU / utilization <input name="mfu" type="number" min="1" max="100" step="1" value="38" /></label>
+            <label>Custom TFLOP/s <input name="customTflops" type="number" min="1" step="1" value="989" /></label>
+            <label>Custom memory GB <input name="customMemory" type="number" min="1" step="1" value="80" /></label>
+          </div>
+        </form>
+
+        <section class="results">
+          <div class="metric-grid">
+            <article class="metric primary">
+              <span>Training compute</span>
+              <strong id="training-flops">0</strong>
+              <small id="training-time">0</small>
+            </article>
+            <article class="metric">
+              <span>Forward FLOPs / token</span>
+              <strong id="forward-token">0</strong>
+              <small id="batch-forward">0</small>
+            </article>
+            <article class="metric">
+              <span>Inference memory</span>
+              <strong id="inference-memory">0</strong>
+              <small id="gpu-fit">0</small>
+            </article>
+            <article class="metric">
+              <span>Peak GPU memory</span>
+              <strong id="training-memory">0</strong>
+              <small id="training-gpu-fit">0</small>
+            </article>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="section-head">
+              <h2>Per-GPU Peak Memory</h2>
+              <span id="total-memory-label" class="subtle">0 GB</span>
+            </div>
+            <div id="memory-bars" class="bars" aria-live="polite"></div>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="section-head">
+              <h2>Training Timeline</h2>
+              <span id="timeline-label" class="subtle">peak estimate</span>
+            </div>
+            <div id="timeline-bars" class="bars" aria-live="polite"></div>
+          </div>
+
+          <div class="panel chart-panel">
+            <div class="section-head">
+              <h2>Per-layer FLOPs</h2>
+              <span id="flops-label" class="subtle">single forward pass</span>
+            </div>
+            <div id="flops-bars" class="bars" aria-live="polite"></div>
+          </div>
+
+          <div class="panel table-panel">
+            <div class="section-head">
+              <h2>Architecture Ledger</h2>
+              <button id="copy-summary" type="button">Copy summary</button>
+            </div>
+            <table>
+              <tbody id="ledger"></tbody>
+            </table>
+          </div>
+
+          <div class="panel table-panel">
+            <div class="section-head">
+              <h2>Parallelism Ledger</h2>
+              <span id="fit-pill" class="pill">0%</span>
+            </div>
+            <table>
+              <tbody id="parallel-ledger"></tbody>
+            </table>
+          </div>
+
+          <p class="source-note">
+            Option set reflects the current decoder design space plus practical training memory knobs: DP/DDP, FSDP, ZeRO stages, TP, PP, CP/SP, EP, recomputation, gradient accumulation, offload, communication buckets, and CUDA/PyTorch reserved memory.
+          </p>
+        </section>
+      </section>
+    </main>
+
+    <script src="app.js?v=9"></script>
+  </body>
+</html>
